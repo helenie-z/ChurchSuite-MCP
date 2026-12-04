@@ -1,9 +1,9 @@
 # ChurchSuite MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for the
-[ChurchSuite](https://churchsuite.com) Core API v2. It exposes **all GET, POST, PUT and DELETE
-endpoint** in eight modules as MCP tools, so an AI assistant can read and manage your
-ChurchSuite data.
+[ChurchSuite](https://churchsuite.com) Core API v2 (spec 2.119.0). It exposes **every GET, POST,
+PUT and DELETE endpoint** (317 in all) across eleven modules as MCP tools, so an AI assistant can
+read and manage your ChurchSuite data.
 
 > **Warning:** this server can create, change and delete real data. Use a ChurchSuite API client with only the permissions you need, or run it in
 > read-only mode (see below).
@@ -27,7 +27,28 @@ headers in your proxy or platform.
 
 ## Modules and tools
 
-`attendance`, `addressbook`, `calendar`, `children`, `network`, `planning`, `rotas`, `smallgroups`
+| Module | Tools | Enabled by default | Covers |
+| --- | --- | --- | --- |
+| `attendance` | 9 | yes | Gatherings (deprecated: use `account`), metricsets, metrics, records |
+| `addressbook` | 44 | yes | Contacts, notes, tags, key dates, flows, custom fields, forms |
+| `calendar` | 25 | yes | Events, categories, labels, sign-ups, tickets, invites |
+| `children` | 50 | yes | Children, groups, tags, key dates, flows, custom fields, forms |
+| `network` | 24 | yes | Organisations, roles, members, key dates, labels |
+| `planning` | 18 | yes | Plans, items, songs, templates, library |
+| `rotas` | 15 | yes | Ministries, teams, members, roles, **rotas, rota dates, servings**, unavailability |
+| `smallgroups` | 28 | yes | Groups, clusters, members, roles, labels, attendance |
+| `account` | 20 | opt-in | Account details, brands, sites, users, user groups and members, gatherings |
+| `bookings` | 39 | opt-in | Bookings, booked resources, customers, charges, prices, resources, types, tags, flows |
+| `giving` | 45 | opt-in | Givers, donations, pledges, funds, batches, Gift Aid claims and declarations, tags, flows |
+
+The opt-in modules are left off unless you name them in `CHURCHSUITE_MODULES`, because they need
+OAuth scopes that an existing API client may not have been granted (a token request for a scope
+the client lacks fails), and because `giving` holds financial data. For example
+`CHURCHSUITE_MODULES=all`, or `CHURCHSUITE_MODULES=addressbook,calendar,account,giving`.
+
+When the `account` module is on, its list tools (`account_list_sites`, `account_list_users`,
+`account_list_user_groups`, `account_list_brands`) are the way to look up the site, user, user
+group and brand IDs that other create/edit tools ask for.
 
 Tools are named `<module>_<list|get|create|edit|delete>_<resource>`, for example
 `attendance_list_gatherings`, `calendar_create_event`, `smallgroups_delete_member`.
@@ -41,7 +62,10 @@ Tools are named `<module>_<list|get|create|edit|delete>_<resource>`, for example
 1. In ChurchSuite, set up an API client following the
    [Developer API guide](https://support.churchsuite.com/article/454-developer-api).
 2. Grant it the scopes for the modules you want (`<module>.read`, and `<module>.write` if you
-   want changes).
+   want changes). The `account` module instead uses `account`, `user`, `profile.read`,
+   `brands.read`, `users.read`, `usergroups.read` and `gatherings.read` (plus `usergroups.write`
+   and `gatherings.write` for changes). `account_list_stripe_accounts` also needs `full_access`,
+   which is never requested by default; add it via `CHURCHSUITE_SCOPE` if you want that tool.
 3. Keep the client ID and secret somewhere safe. You will put them in your MCP client config.
 
 ## Configuration
@@ -51,7 +75,7 @@ All server settings are optional environment variables and none are secret
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `CHURCHSUITE_MODULES` | all eight | Comma-separated subset of modules to enable |
+| `CHURCHSUITE_MODULES` | the eight default modules | Comma-separated modules to enable, or `all` |
 | `CHURCHSUITE_READ_ONLY` | `false` | `true` removes every create/edit/delete tool and requests only `.read` scopes |
 | `CHURCHSUITE_SCOPE` | derived | Override the OAuth scopes requested |
 | `CHURCHSUITE_API_BASE` | `https://api.churchsuite.com/v2` | API base URL |
@@ -77,6 +101,9 @@ The MCP endpoint is then `http://localhost:8000/mcp` (streamable HTTP). With
 ```bash
 docker build -t churchsuite-mcp .
 docker run --rm -p 8000:8000 churchsuite-mcp
+
+# everything, including the opt-in account, bookings and giving modules
+docker run --rm -p 8000:8000 -e CHURCHSUITE_MODULES=all churchsuite-mcp
 
 # read-only, attendance + calendar only
 docker run --rm -p 8000:8000 \
